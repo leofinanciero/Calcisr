@@ -8,7 +8,7 @@ for(let i=0;i<1000;i++){
  assert.deepEqual(r.errors,[])
  for(const p of r.rows){
  assert.ok(Math.abs(p.parts.reduce((n,x)=>n+x.local,0)-p.local)<.001)
- assert.ok(Math.abs(p.sat+p.local-p.total)<.001)
+ assert.ok(Math.abs((p.local>0?p.sat:p.federal)+p.local-p.total)<.001)
  assert.ok(p.parts.every(a=>a.n<=20&&a.n>=1))
  assert.ok(p.federal>=0&&p.gain>=0)
  }
@@ -44,6 +44,11 @@ const rates={Chihuahua:5,Guanajuato:5,Morelos:3,'Quintana Roo':5,'San Luis Potos
 const regional=state=>({...example(),...localConfig(state),appraisal:4800000})
 for(const state of states){
  const d=regional(state),r=calculate(d)
+ if(!d.rate){
+  assert.equal(r.totals.balance,175746.80,state)
+  assert.equal(r.totals.total,r.totals.federal,state)
+  for(const p of r.rows)assert.equal(p.balance,round(p.sat+p.stateISR),state)
+ }
  assert.equal(d.rate,rates[state]??0,state)
  assert.equal(r.errors.length,0)
  assert.equal(r.totals.local,({0:0,5:113495.38,3:68097.22})[d.rate],state)
@@ -54,6 +59,12 @@ for(const state of states){
  assert.equal(h.totals.federal,0)
  assert.equal(h.totals.local,state==='San Luis Potosí'?68097.22:0)
 }
+d=regional('San Luis Potosí')
+d.people[0].senior=true
+let mixedRows=calculate(d).rows
+assert.ok(mixedRows[0].stateISR>0 && mixedRows[1].local>0)
+assert.equal(mixedRows[0].balance,mixedRows[0].federal)
+assert.equal(mixedRows[1].balance,round(mixedRows[1].sat+mixedRows[1].local))
 d=regional('Chihuahua')
 for(const [v,expected] of [[1000000,50],[1000000.01,40],[1750000,40],[1750000.01,30],[2450000,30],[2450000.01,20],[4250000,20],[4250000.01,0]]){
  d.total=v;d.t=v;d.c=0;d.kind=0;d.tc=100000;d.paid2026=true
@@ -112,10 +123,12 @@ d=example();d.ix={'2014-03':155}
 assert.equal(calculate(d).log[0].factor,1)
 d=example();d.tc=0;d.cc=0;d.method=2
 d.kind=0;d.t=d.total;d.c=0;d.td=d.sale;d.people=equal(1);d.expenses=[];d.method=0;d.tc=2500000
+d.rate=0
 for(const [l,h,f,p] of tariff){
  for(const amount of [l,h??l+8000000]){
  d.t=d.total=d.tc+amount
  const row=calculate(d).rows[0]
+ assert.equal(row.balance,row.federal)
  assert.equal(row.low,l)
  assert.equal(row.federal,round(f+(amount-l)*p/100))
  assert.equal(round(row.stateISR+row.sat),row.federal)

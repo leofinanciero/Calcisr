@@ -3,12 +3,15 @@ import {jsPDF} from 'jspdf'
 import {autoTable} from 'jspdf-autotable'
 import ExcelJS from 'exceljs'
 import {footer,money,kinds,modes,sources,round} from './fiscal.js'
-export const summary=['Participante','ISR art. 126','Menos art. 127','Neto SAT','Cedular local','Neto SAT + cedular']
+export const summary=['Participante','ISR art. 126','ISR al estado · 127','Neto SAT','Cedular local','ISR a cubrir + cedular']
 export const line=p=>[p.name||'Total',p.federal,p.stateISR,p.sat,p.local,p.total]
+export const balanceNote=t=>t.local>0
+ ? 'Por titular con cedular causado, el saldo supone cubierto el ISR del art. 127. Verifica su comprobante por separado. Sin cedular se incluye el ISR completo.'
+ : 'Sin cedular, el saldo incluye el ISR completo. La parte del estado y la del SAT suman el provisional del art. 126.'
 export function narrative(d,r){
  const t=r.totals
- return ['Para '+r.rows.length+' titular(es), la venta de '+money(t.income)+' en '+d.state+' deja una ganancia gravable de '+money(t.gain)+'. El ISR neto al SAT y el cedular causado suman '+money(t.total)+' ('+(100*t.total/d.total).toFixed(2)+'% del precio). Ingreso exento de '+money(t.exempt)+'.',
- 'ISR provisional '+money(t.federal)+' menos art. 127 '+money(t.stateISR)+' = neto SAT '+money(t.sat)+'. El saldo supone que el importe del art. 127 ya se enteró al estado y se acredita una sola vez.',
+ return ['Para '+r.rows.length+' titular(es), la venta de '+money(t.income)+' en '+d.state+' deja una ganancia gravable de '+money(t.gain)+'. El ISR a cubrir y el cedular causado suman '+money(t.total)+' ('+(100*t.total/d.total).toFixed(2)+'% del precio). Ingreso exento de '+money(t.exempt)+'.',
+ 'ISR provisional '+money(t.federal)+' menos art. 127 '+money(t.stateISR)+' = neto SAT '+money(t.sat)+'. '+balanceNote(t),
  modes[d.mode]+'. Pago local registrado de '+money(t.paid)+', deducción para ISR de '+money(t.deduction)+' y saldo conjunto de '+money(t.balance)+' antes del ajuste de pago. No se acredita el cedular contra el ISR.',
 
  (r.region.rule.rate||r.region.custom?'Un punto porcentual adicional en la tasa local incrementaría el cedular en '+money(t.localBase*d.base/10000*(1-r.region.discount/100))+' antes del efecto en ISR. ':'Sin cedular inmobiliario identificado en la legislación revisada. ')+'Estimación para personas físicas fuera de actividad empresarial. Confirma documentos y requisitos locales.',
@@ -25,8 +28,8 @@ export function sections(d,r){
  add(d.annex?r.method:'INPC · Base segunda quincena de julio 2018 = 100',['Concepto','Origen',d.annex?'Método':'Índice inicial','Final',d.annex?'Factor':'Índice final','% terreno'],r.log.map(l=>[l.label+(l.owner?' · '+l.owner:''),...(d.annex?[l.date,'Tabla',d.sale,l.factor]:l.active?[l.start,+l.from,l.end,+l.to]:[l.update?'Sin periodo':'Omitido','—','—','—']),l.weight===undefined?l.label==='Terreno'?100:0:round(l.weight*100)]))
  pair('Procedimiento',[['Actualización','Original × proporción utilizada × (1 - depreciación) × factor. Obra y mejoras pierden 3% por año completo, máximo 80%.'],['Prorrateo','Por titular y rubro se resta del ingreso gravado la parte deducible del costo y gastos. Deducciones directas al titular identificado. El cedular pagado sin identificación se distribuye por precio de venta, aplicando la proporción gravada una vez.'],['Provisional','Art. 126. Dividir la ganancia entre 1 a 20 años y multiplicar el impuesto de tarifa por esos años. Con fechas diferentes se suman las bases anuales y se aplica la tarifa una vez. El cociente se aplica a cada base y se multiplica por sus años (RLISR 200).']])
  pair('Normativa estatal 2026 · '+d.state,[['Fundamento',rule.law],['Base',rule.base],['Exenciones',rule.exempt],['Alcance',rule.note],...(sl?[['Valor aplicable','Avalúo '+money(d.appraisal)+' · Mayor valor '+money(value)+' · Umbral estricto de 6,447 × '+money(uma)+' = '+money(limit)]]:[]),...(ch?[['Estímulo',(d.paid2026?'Pago 2026 confirmado':'Sin confirmar pago 2026')+' · Reducción del '+discount+'%']]:[]),['Resultado','Base de '+money(t.localBase*d.base/100)+' · Impuesto antes de estímulo '+money(t.gross)+' · Causado '+money(t.local)]])
- const split=p=>[p.name||'Total',p.sat,p.paid,p.due,p.balance]
- add('Distribución del ISR y saldo · MXN',['Titular','SAT neto','Cedular pagado','Cedular pendiente','Saldo'],[...r.rows.map(split),split(t)])
+ const split=p=>[p.name||'Total',p.isrDue,p.paid,p.due,p.balance]
+ add('Distribución del ISR y saldo · MXN',['Titular','ISR a cubrir','Cedular pagado','Cedular pendiente','Saldo'],[...r.rows.map(split),split(t)])
  pair('Criterios de entero',[['Art. 127','El menor entre el 5% de la ganancia y el provisional se entera a la entidad y se acredita dentro del ISR. El resto se paga al SAT.'],['Art. 20 CFF','Cifras determinadas en centavos. Si se entera por separado por titular y destino, se ajusta al peso inferior hasta 50 centavos y al superior desde 51. Confirmar agrupación y formatos.'],['ISR antes de pagos','Art. 127 '+money(t.statePayment)+' y SAT '+money(t.satPayment)+' con el supuesto anterior. No se ajusta el impuesto local por este criterio.']])
  r.rows.forEach((p,i)=>{
  const a=p.parts,both=f=>a.map(f),data=[
@@ -82,7 +85,7 @@ export async function excel(d,r){
  }
  const formula=(col,f)=>{a.getCell(col).value={formula:f,result:values[col-1]}}
  if(b===blocks[0]){
- if(i===r.rows.length){for(let j=2;j<=6;j++){let k='ABCDEF'[j-1];formula(j,'SUM('+k+'3:'+k+(n-1)+')')}}else {formula(4,'ROUND(B'+n+'-C'+n+',2)');formula(6,'ROUND(D'+n+'+E'+n+',2)')}
+ if(i===r.rows.length){for(let j=2;j<=6;j++){let k='ABCDEF'[j-1];formula(j,'SUM('+k+'3:'+k+(n-1)+')')}}else {formula(4,'ROUND(B'+n+'-C'+n+',2)');formula(6,'ROUND(IF(E'+n+'>0,D'+n+',B'+n+')+E'+n+',2)')}
  }
  if(name==='Memoria'&&b.title.startsWith('Anexo 2.')){
  for(let j=2;j<=values.length;j++){
@@ -141,7 +144,7 @@ function addFederalSheet(book,r){
  formula(15,'MIN(N'+n+',ROUND((B'+n+'+D'+n+')*5%,2))')
  formula(16,'ROUND(N'+n+'-O'+n+',2)')
  for(const [j,offset] of [[17,10],[19,11]])formula(j,'ROUND(SUM('+address('B',offset)+':'+address(c?'C':'B',offset)+'),2)')
- formula(20,'ROUND(P'+n+'+Q'+n+'-R'+n+',2)')
+ formula(20,'ROUND(IF(Q'+n+'>0,P'+n+',N'+n+')+Q'+n+'-R'+n+',2)')
  const sum=book.getWorksheet('Resumen').getRow(i+3)
  sum.getCell(2).value={formula:"'ISR federal'!N"+n,result:p.federal}
  sum.getCell(3).value={formula:"'ISR federal'!O"+n,result:p.stateISR}
