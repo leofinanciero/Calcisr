@@ -39,7 +39,11 @@ function validLocal(r){return !r.errors.length}
 function App(){
  const [d,D]=useState(()=>example()),[tab,T]=useState(0),[review,R]=useState(null),[msg,M]=useState(''),[year,Y]=useState(2026),[busy,B]=useState(false),file=useRef(),csv=useRef()
  const r=calculate(d),t=r.totals,mix=!!d.kind,valid=!r.errors.length,blocks=sections(d,r)
- const patch=o=>D(old=>({...old,...o,...(o.sale!==undefined?{paid2026:false}:{})})),set=k=>v=>patch({[k]:v}),go=i=>{T(i);window.scrollTo(0,0)},load=random=>{D(example(random));M(random?'Caso aleatorio cargado · datos sintéticos':'Caso base cargado · Guanajuato');go(0)}
+ const patch=o=>D(old=>{
+ const next={...old,...o,...(o.sale!==undefined?{paid2026:false}:{})}
+ if(!o.audit&&next.people.some(p=>p.receipt))next.people=next.people.map(p=>({...p,receipt:0}))
+ return next
+ }),set=k=>v=>patch({[k]:v}),go=i=>{T(i);window.scrollTo(0,0)},load=random=>{D(example(random));M(random?'Caso aleatorio cargado · datos sintéticos':'Caso base cargado · Guanajuato');go(0)}
  const input=(k,label,props={})=><Field label={label} v={d[k]} set={set(k)} {...props}/>,cash=(k,label,props={})=>input(k,label,{prefix:'$',...props}),date=(k,label,props={})=>input(k,label,{type:'date',...props}),choose=(k,label,options)=>input(k,label,{options,v:options[d[k]],set:v=>patch({[k]:options.indexOf(v),...(k==='method'&&d.noSplit?{noSplit:false,tc:round(d.tc*.2),cc:round(d.tc-round(d.tc*.2))}:{})})})
  const ix=m=><Field label={'INPC · '+(m||'sin fecha')} v={r.index(m)} set={v=>patch({ix:{...d.ix,[m]:v}})}/>
  const sum=k=>d.people.reduce((s,p)=>s+ +p[k],0)
@@ -112,6 +116,7 @@ function App(){
  {!mix&&<label className="mt-3"><input type="checkbox" checked={!!p.parcel} onChange={e=>person(i,{parcel:e.target.checked})}/> Primera transmisión de derechos parcelarios acreditada conforme al art. 93 XXVIII LISR. {r.region.parcel?'Exención federal y estatal.':'Sólo exención federal.'}</label>}
  {r.region.sl&&<><label className="mt-4"><input type="checkbox" checked={!!p.senior} onChange={e=>person(i,{senior:e.target.checked})}/> Adulto mayor que acredita vender su única propiedad, casa habitación, sin este beneficio en tres años</label><div className="mt-3"><Field label="Costo ajustado y deducciones estatales de este titular (opcional)" prefix="$" v={p.localCosts??''} set={v=>person(i,{localCosts:v})}/><small>En blanco se usan los costos y gastos federales antes de exención.</small></div></>}
  {d.mode===1&&<><div className="grid2 mt-4"><Field label="Cedular pagado y comprobado" prefix="$" v={p.paid??''} set={v=>person(i,{paid:v})}/><Field type="date" label="Fecha efectiva de pago" v={p.paymentDate??''} set={v=>person(i,{paymentDate:v})}/>{mix&&p.paid>0&&<Field label="Del pago, monto identificado de terreno (opcional)" prefix="$" v={p.paidLand??''} set={v=>person(i,{paidLand:v})}/>}</div><p>Determinado {money(r.rows[i].local)} · Deducible para ISR {money(r.rows[i].deduction)}</p></>}
+ {valid&&r.rows[i].stateISR>0&&<><label className="mt-4"><input type="checkbox" checked={!!r.rows[i].confirmed} onChange={e=>D({...d,people:d.people.map((a,j)=>i===j?{...a,receipt:e.target.checked?r.rows[i].stateISR:0}:a)})}/> Confirmo el entero del ISR del art. 127 por {money(r.rows[i].stateISR)}</label><small>Marca sólo con comprobante del ISR de esta operación. El recibo del cedular es distinto. Si editas la operación, vuelve a confirmar.</small></>}
  {!!d.rate&&valid&&<p>{r.rows[i].localReason} · Base local {money(r.rows[i].localBase*d.base/100)} · Cedular {money(r.rows[i].local)}</p>}</div>)}
  <Note ok={checks[2][1]}>Terreno {round(sum('t'))}% · Construcción {round(sum('c'))}% · Cada columna debe sumar 100%.</Note></section>}
  {tab===3&&<section><Title icon={ClipboardCheck}>Auditoría notarial</Title><p>El ISR provisional incluye el art. 127. Captura gastos actualizados sin cedular y compara el cedular deducido por separado. Diferencia = presupuesto menos cálculo. Verde indica coincidencia, ámbar hasta 1% y rojo más de 1% o base cero con diferencia.</p>
@@ -126,7 +131,7 @@ function App(){
  {!result&&<aside><div className="summary"><Skyline/><div className="relative"><div className="flex items-center gap-2 font-semibold"><ChartNoAxesCombined/>Resumen fiscal</div>
  <div className="mt-7 text-sm text-slate-300">{r.simulation?"Simulación · saldo":"Saldo estimado a pagar"}</div><div className="big">{valid?money(t.balance):'—'}</div>
  <div className="bar"><div style={{width:(valid&&t.balance?t.isrDue/t.balance*100:0)+'%'}}/><div style={{flex:valid&&t.balance?1:0}}/></div>
- {['ISR provisional · art. 126','ISR al estado · art. 127','ISR neto al SAT','ISR a cubrir','Cedular local pendiente'].map((l,i)=><div className={'stat '+(i===2?'border-t border-white/20 pt-3':'')} key={l}><span>{i>=3&&<u className={i===4?'violet':''}/>}{l}</span><strong>{valid?money([t.federal,t.stateISR,t.sat,t.isrDue,t.due][i]||0):'—'}</strong></div>)}
+ {['ISR provisional · art. 126','ISR al estado · art. 127','ISR neto al SAT','ISR por cubrir','Cedular local pendiente'].map((l,i)=><div className={'stat '+(i===2?'border-t border-white/20 pt-3':'')} key={l}><span>{i>=3&&<u className={i===4?'violet':''}/>}{l}</span><strong>{valid?money([t.federal,t.stateISR,t.sat,t.isrDue,t.due][i]||0):'—'}</strong></div>)}
  <div className="text-xs text-slate-300 mb-3">{balanceNote(t)}</div>
  <div className="stat border-t border-white/20 pt-4 mt-5"><span>Ganancia gravable</span><strong>{valid?money(t.gain):'—'}</strong></div></div></div>
  {t.paid>0&&valid&&<Note blue>Cedular pagado {money(t.paid)}</Note>}<section><Title icon={ShieldCheck}>Validaciones</Title>{checks.map(([s,ok],i)=><button className="check" key={s} onClick={()=>go(i)}>{ok?<CheckCircle2/>:<AlertCircle className="text-orange-600"/>}{s}<small>{ok?['Cuadra','Completos','100%'][i]:'Revisar'}</small></button>)}</section>
