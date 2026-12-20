@@ -137,3 +137,20 @@ r=calculate(d)
 assert.equal(round(r.rows[1].before-r.rows[0].before),r.log.at(-1).value)
 assert.ok(r.log.at(-1).factor>1)
 console.log('ISR, tarifa, avalúos, pagos, deducciones, exención y Anexo 9 correctos')
+d=example()
+d.people[0].paid127=56747.69
+r=calculate(d)
+assert.equal(r.totals.balance,232494.49)
+assert.equal(r.totals.sat,62251.42)
+assert.equal(r.totals.local,113495.38)
+d.people[1].paid127=56747.69
+assert.equal(calculate(d).totals.balance,175746.8)
+d.people[1].paid127=56747.70
+assert.ok(calculate(d).errors.length)
+d=example();d.mode=1
+for(const p of d.people)Object.assign(p,{paid:56747.69,paymentDate:d.sale,paid127:53910.31})
+r=calculate(d)
+assert.equal(r.totals.balance,55591.46)
+assert.equal(r.totals.balance,r.totals.sat)
+assert.equal(r.totals.due127,0)
+console.log('Conciliación del artículo 127 correcta')
