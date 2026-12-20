@@ -8,13 +8,13 @@ for(let i=0;i<1000;i++){
  assert.deepEqual(r.errors,[])
  for(const p of r.rows){
  assert.ok(Math.abs(p.parts.reduce((n,x)=>n+x.local,0)-p.local)<.001)
- assert.ok(Math.abs(p.federal+p.local-p.total)<.001)
+ assert.ok(Math.abs(p.sat+p.local-p.total)<.001)
  assert.ok(p.parts.every(a=>a.n<=20&&a.n>=1))
  assert.ok(p.federal>=0&&p.gain>=0)
  }
 }
 let d=example()
-assert.equal(calculate(d).totals.total,289242.18)
+assert.equal(calculate(d).totals.total,175746.8)
 d.cd='2025-10-16'
 assert.equal(calculate(d).log[1].dep,0)
 d.cd='2025-10-15'
@@ -138,19 +138,16 @@ assert.equal(round(r.rows[1].before-r.rows[0].before),r.log.at(-1).value)
 assert.ok(r.log.at(-1).factor>1)
 console.log('ISR, tarifa, avalúos, pagos, deducciones, exención y Anexo 9 correctos')
 d=example()
-d.people[0].paid127=56747.69
 r=calculate(d)
-assert.equal(r.totals.balance,232494.49)
+assert.equal(r.totals.balance,175746.8)
 assert.equal(r.totals.sat,62251.42)
 assert.equal(r.totals.local,113495.38)
-d.people[1].paid127=56747.69
-assert.equal(calculate(d).totals.balance,175746.8)
-d.people[1].paid127=56747.70
-assert.ok(calculate(d).errors.length)
+assert.equal(r.totals.stateISR,113495.38)
+for(const p of r.rows)assert.equal(p.balance,round(p.federal-p.stateISR+p.due))
 d=example();d.mode=1
-for(const p of d.people)Object.assign(p,{paid:56747.69,paymentDate:d.sale,paid127:53910.31})
+for(const p of d.people)Object.assign(p,{paid:56747.69,paymentDate:d.sale})
 r=calculate(d)
 assert.equal(r.totals.balance,55591.46)
 assert.equal(r.totals.balance,r.totals.sat)
-assert.equal(r.totals.due127,0)
+assert.equal(r.totals.due,0)
 console.log('Conciliación del artículo 127 correcta')

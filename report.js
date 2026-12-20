@@ -3,12 +3,12 @@ import {jsPDF} from 'jspdf'
 import {autoTable} from 'jspdf-autotable'
 import ExcelJS from 'exceljs'
 import {footer,money,kinds,modes,sources,round} from './fiscal.js'
-export const summary=['Participante','ISR art. 126','Menos art. 127','Neto SAT','Cedular local','Carga total']
+export const summary=['Participante','ISR art. 126','Menos art. 127','Neto SAT','Cedular local','Neto SAT + cedular']
 export const line=p=>[p.name||'Total',p.federal,p.stateISR,p.sat,p.local,p.total]
 export function narrative(d,r){
  const t=r.totals
- return ['Para '+r.rows.length+' titular(es), la venta de '+money(t.income)+' en '+d.state+' deja una ganancia gravable de '+money(t.gain)+'. El pago provisional y el cedular suman '+money(t.total)+' ('+(100*t.total/d.total).toFixed(2)+'% del precio). Ingreso exento de '+money(t.exempt)+'.',
- 'ISR provisional '+money(t.federal)+' menos art. 127 '+money(t.stateISR)+' = neto SAT '+money(t.sat)+'. El art. 127 se acredita contra el provisional al pagarlo. Ya está incluido en él. ISR registrado como pagado al estado '+money(t.paid127)+'.',
+ return ['Para '+r.rows.length+' titular(es), la venta de '+money(t.income)+' en '+d.state+' deja una ganancia gravable de '+money(t.gain)+'. El ISR neto al SAT y el cedular causado suman '+money(t.total)+' ('+(100*t.total/d.total).toFixed(2)+'% del precio). Ingreso exento de '+money(t.exempt)+'.',
+ 'ISR provisional '+money(t.federal)+' menos art. 127 '+money(t.stateISR)+' = neto SAT '+money(t.sat)+'. El saldo supone que el importe del art. 127 ya se enteró al estado y se acredita una sola vez.',
  modes[d.mode]+'. Pago local registrado de '+money(t.paid)+', deducción para ISR de '+money(t.deduction)+' y saldo conjunto de '+money(t.balance)+' antes del ajuste de pago. No se acredita el cedular contra el ISR.',
 
  (r.region.rule.rate||r.region.custom?'Un punto porcentual adicional en la tasa local incrementaría el cedular en '+money(t.localBase*d.base/10000*(1-r.region.discount/100))+' antes del efecto en ISR. ':'Sin cedular inmobiliario identificado en la legislación revisada. ')+'Estimación para personas físicas fuera de actividad empresarial. Confirma documentos y requisitos locales.',
@@ -25,14 +25,14 @@ export function sections(d,r){
  add(d.annex?r.method:'INPC · Base segunda quincena de julio 2018 = 100',['Concepto','Origen',d.annex?'Método':'Índice inicial','Final',d.annex?'Factor':'Índice final','% terreno'],r.log.map(l=>[l.label+(l.owner?' · '+l.owner:''),...(d.annex?[l.date,'Tabla',d.sale,l.factor]:l.active?[l.start,+l.from,l.end,+l.to]:[l.update?'Sin periodo':'Omitido','—','—','—']),l.weight===undefined?l.label==='Terreno'?100:0:round(l.weight*100)]))
  pair('Procedimiento',[['Actualización','Original × proporción utilizada × (1 - depreciación) × factor. Obra y mejoras pierden 3% por año completo, máximo 80%.'],['Prorrateo','Por titular y rubro se resta del ingreso gravado la parte deducible del costo y gastos. Deducciones directas al titular identificado. El cedular pagado sin identificación se distribuye por precio de venta, aplicando la proporción gravada una vez.'],['Provisional','Art. 126. Dividir la ganancia entre 1 a 20 años y multiplicar el impuesto de tarifa por esos años. Con fechas diferentes se suman las bases anuales y se aplica la tarifa una vez. El cociente se aplica a cada base y se multiplica por sus años (RLISR 200).']])
  pair('Normativa estatal 2026 · '+d.state,[['Fundamento',rule.law],['Base',rule.base],['Exenciones',rule.exempt],['Alcance',rule.note],...(sl?[['Valor aplicable','Avalúo '+money(d.appraisal)+' · Mayor valor '+money(value)+' · Umbral estricto de 6,447 × '+money(uma)+' = '+money(limit)]]:[]),...(ch?[['Estímulo',(d.paid2026?'Pago 2026 confirmado':'Sin confirmar pago 2026')+' · Reducción del '+discount+'%']]:[]),['Resultado','Base de '+money(t.localBase*d.base/100)+' · Impuesto antes de estímulo '+money(t.gross)+' · Causado '+money(t.local)]])
- const split=p=>[p.name||'Total',p.sat,p.paid127,p.due127,p.paid,p.due,p.balance]
- add('Distribución del ISR y saldo · MXN',['Titular','SAT neto','127 pagado','127 pendiente','Cedular pagado','Cedular pendiente','Saldo'],[...r.rows.map(split),split(t)])
+ const split=p=>[p.name||'Total',p.sat,p.paid,p.due,p.balance]
+ add('Distribución del ISR y saldo · MXN',['Titular','SAT neto','Cedular pagado','Cedular pendiente','Saldo'],[...r.rows.map(split),split(t)])
  pair('Criterios de entero',[['Art. 127','El menor entre el 5% de la ganancia y el provisional se entera a la entidad y se acredita dentro del ISR. El resto se paga al SAT.'],['Art. 20 CFF','Cifras determinadas en centavos. Si se entera por separado por titular y destino, se ajusta al peso inferior hasta 50 centavos y al superior desde 51. Confirmar agrupación y formatos.'],['ISR antes de pagos','Art. 127 '+money(t.statePayment)+' y SAT '+money(t.satPayment)+' con el supuesto anterior. No se ajusta el impuesto local por este criterio.']])
  r.rows.forEach((p,i)=>{
  const a=p.parts,both=f=>a.map(f),data=[
  ['Participación %',...both(x=>100*x.share)],['Ingreso',...both(x=>x.income)],['Exento',...both(x=>x.income*(1-p.portion))],['Ingreso gravado',...both(x=>x.taxable)],['Adquisición actualizada',...both(x=>x.acquisition)],['Ajuste mínimo 10%',...both(x=>p.floor*x.priceShare)],['Mejoras',...both(x=>x.improvement)],['Gastos',...both(x=>x.fee)],['Proporción deducible',...both(()=>p.deductRatio)],['Neto antes de cedular',...both(x=>x.net)],['Cedular determinado',...both(x=>x.local)],['Cedular deducible',...both(x=>x.deduction)],['Resultado del rubro',...both(x=>x.balance)],['Ganancia para ISR',...both(x=>x.gain)],['Años para dividir',...both(x=>x.n)],['Ganancia acumulada de '+[...new Set(a.map(x=>x.n))].join(' / ')+' años',...both(x=>x.acc)],['ISR provisional',...both(x=>x.isr)]]
  add('Anexo 2.'+(i+1)+' · '+p.name,['Concepto',...both(x=>x.label)],data)
- pair('Tarifa individual · '+p.name,[['Exención',(p.exempt?'Acreditada en captura':'No aplicada')+' · '+money(p.exempt)+' · gravado '+(100*p.portion).toFixed(6)+'%'],['Supuesto estatal',p.localReason],['Base local',rule.rate||custom?money(p.localIncome*p.localPortion)+' de ingreso gravado - '+money(p.localCosts)+' × '+(Math.round(p.localPortion*10000)/10000).toFixed(4)+', mínimo cero = '+money(p.localBase):'No aplica'],['Cedular',money(p.localBase)+' × '+d.base+'% × '+d.rate+'% × '+(100-discount)+'% = '+money(p.local)],['Pago local',money(p.paid)+(p.paid?' el '+p.paymentDate:'')+' · Actualizado o simulado '+money(p.updated)+' × '+p.deductRatio.toFixed(4)+' = '+money(p.deduction)+' deducible'],['Tarifa',money(p.fixed)+' + ('+money(p.baseTariff)+' - '+money(p.low)+') × '+p.pct+'% = '+money(p.tax)],['Precisión','Base de tarifa a centavos. Para fechas distintas se conserva el cociente sin redondeo intermedio.'],['ISR',p.mixed?'RLISR 200 · Cociente '+(p.effective).toFixed(10)+' × ganancia '+money(p.gain)+' = '+money(p.federal):'LISR 126 · Tarifa × '+a[0].n+' = '+money(p.federal)],['Entero federal','Art. 127 '+money(p.stateISR)+' + SAT '+money(p.sat)],['Pago por separado','Art. 127 '+money(p.statePayment)+' + SAT '+money(p.satPayment)]])
+ pair('Tarifa individual · '+p.name,[['Exención',(p.exempt?'Acreditada en captura':'No aplicada')+' · '+money(p.exempt)+' · gravado '+(100*p.portion).toFixed(6)+'%'],['Supuesto estatal',p.localReason],['Base local',rule.rate||custom?money(p.localIncome*p.localPortion)+' de ingreso gravado - '+money(p.localCosts)+' × '+(Math.round(p.localPortion*10000)/10000).toFixed(4)+', mínimo cero = '+money(p.localBase):'No aplica'],['Cedular',money(p.localBase)+' × '+d.base+'% × '+d.rate+'% × '+(100-discount)+'% = '+money(p.local)],['Pago local',money(p.paid)+(p.paid?' el '+p.paymentDate:'')+' · Actualizado o simulado '+money(p.updated)+' × '+p.deductRatio.toFixed(4)+' = '+money(p.deduction)+' deducible'],['Tarifa',money(p.fixed)+' + ('+money(p.baseTariff)+' - '+money(p.low)+') × '+p.pct+'% = '+money(p.tax)],['Precisión','Base de tarifa a centavos. Para fechas distintas se conserva el cociente sin redondeo intermedio.'],['ISR',p.mixed?'RLISR 200 · Cociente '+(p.effective).toFixed(10)+' × ganancia '+money(p.gain)+' = '+money(p.federal):'LISR 126 · Tarifa × '+a[0].n+' = '+money(p.federal)],['ISR neto al SAT',money(p.federal)+' menos art. 127 '+money(p.stateISR)+' = '+money(p.sat)],['Pago por separado','Art. 127 '+money(p.statePayment)+' + SAT '+money(p.satPayment)]])
  })
  add('Anexo 3 · Tarifa aplicada',['Inferior','Superior','Cuota fija','Excedente %'],d.tariff.map(a=>a.map(v=>v===null?'En adelante':+v)))
  const audits=r.audit.filter(a=>a.set)
@@ -82,7 +82,7 @@ export async function excel(d,r){
  }
  const formula=(col,f)=>{a.getCell(col).value={formula:f,result:values[col-1]}}
  if(b===blocks[0]){
- if(i===r.rows.length){for(let j=2;j<=6;j++){let k='ABCDEF'[j-1];formula(j,'SUM('+k+'3:'+k+(n-1)+')')}}else {formula(4,'ROUND(B'+n+'-C'+n+',2)');formula(6,'ROUND(D'+n+'+C'+n+'+E'+n+',2)')}
+ if(i===r.rows.length){for(let j=2;j<=6;j++){let k='ABCDEF'[j-1];formula(j,'SUM('+k+'3:'+k+(n-1)+')')}}else {formula(4,'ROUND(B'+n+'-C'+n+',2)');formula(6,'ROUND(D'+n+'+E'+n+',2)')}
  }
  if(name==='Memoria'&&b.title.startsWith('Anexo 2.')){
  for(let j=2;j<=values.length;j++){
@@ -93,7 +93,7 @@ export async function excel(d,r){
    if(i===15)formula(j,cell(2)+'/'+cell(1))
  }
  }
- if(b.title.startsWith('Distribución del ISR'))formula(7,'ROUND(B'+n+'+D'+n+'+F'+n+',2)')
+ if(b.title.startsWith('Distribución del ISR'))formula(5,'ROUND(B'+n+'+D'+n+',2)')
  if(b===blocks[3]){
  const l=r.log[i]
  if(l.dep||l.label==='Construcción'||l.label==='Mejora')formula(6,'MIN(80,E'+n+'*3)')
@@ -116,7 +116,7 @@ export async function excel(d,r){
 function addFederalSheet(book,r){
  const s=book.addWorksheet('ISR federal',{views:[{showGridLines:false,state:'frozen',ySplit:1,xSplit:1}],pageSetup:{orientation:'landscape',fitToWidth:1,fitToPage:true,fitToHeight:0}})
  s.headerFooter.oddFooter='&L&8'+footer
- const head=['Titular','Ganancia terreno','Años T','Ganancia obra','Años C','Base acumulada','Base tarifa','Límite inferior','Cuota fija','Tasa %','Impuesto tarifa','Fechas distintas','Cociente','ISR provisional','Art. 127','SAT','Cedular causado','Pagado','Deducción ISR','127 pagado','127 pendiente','Saldo conjunto']
+ const head=['Titular','Ganancia terreno','Años T','Ganancia obra','Años C','Base acumulada','Base tarifa','Límite inferior','Cuota fija','Tasa %','Impuesto tarifa','Fechas distintas','Cociente','ISR provisional','Art. 127','SAT','Cedular causado','Pagado','Deducción ISR','Saldo conjunto']
  s.addRow(head)
  head.forEach((_,i)=>s.getColumn(i+1).width=i?18:30)
  let start=0
@@ -126,7 +126,7 @@ function addFederalSheet(book,r){
  r.rows.forEach((p,i)=>{
  const n=i+2,[t,c]=p.parts
  start=anchors[i]+2
- const vals=[p.name,t.gain,t.n,c?.gain??0,c?.n??1,p.acc,p.baseTariff,p.low,p.fixed,p.pct,p.tax,p.mixed?'Sí':'No',p.effective,p.federal,p.stateISR,p.sat,p.local,p.paid,p.deduction,p.paid127,p.due127,p.balance]
+ const vals=[p.name,t.gain,t.n,c?.gain??0,c?.n??1,p.acc,p.baseTariff,p.low,p.fixed,p.pct,p.tax,p.mixed?'Sí':'No',p.effective,p.federal,p.stateISR,p.sat,p.local,p.paid,p.deduction,p.balance]
  const row=s.addRow(vals)
  const formula=(col,f)=>{row.getCell(col).value={formula:f,result:vals[col-1]}}
  const address=(col,offset)=>'Memoria!'+col+(start+offset)
@@ -141,8 +141,7 @@ function addFederalSheet(book,r){
  formula(15,'MIN(N'+n+',ROUND((B'+n+'+D'+n+')*5%,2))')
  formula(16,'ROUND(N'+n+'-O'+n+',2)')
  for(const [j,offset] of [[17,10],[19,11]])formula(j,'ROUND(SUM('+address('B',offset)+':'+address(c?'C':'B',offset)+'),2)')
- formula(21,'ROUND(O'+n+'-T'+n+',2)')
- formula(22,'ROUND(P'+n+'+U'+n+'+Q'+n+'-R'+n+',2)')
+ formula(20,'ROUND(P'+n+'+Q'+n+'-R'+n+',2)')
  const sum=book.getWorksheet('Resumen').getRow(i+3)
  sum.getCell(2).value={formula:"'ISR federal'!N"+n,result:p.federal}
  sum.getCell(3).value={formula:"'ISR federal'!O"+n,result:p.stateISR}
