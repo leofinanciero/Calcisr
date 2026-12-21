@@ -33,7 +33,7 @@ export function sections(d,r){
  const a=p.parts,both=f=>a.map(f),data=[
  ['Participación %',...both(x=>100*x.share)],['Ingreso',...both(x=>x.income)],['Exento',...both(x=>x.income*(1-p.portion))],['Ingreso gravado',...both(x=>x.taxable)],['Adquisición actualizada',...both(x=>x.acquisition)],['Ajuste mínimo 10%',...both(x=>p.floor*x.priceShare)],['Mejoras',...both(x=>x.improvement)],['Gastos',...both(x=>x.fee)],['Proporción deducible',...both(()=>p.deductRatio)],['Neto antes de cedular',...both(x=>x.net)],['Cedular determinado',...both(x=>x.local)],['Cedular deducible',...both(x=>x.deduction)],['Resultado del rubro',...both(x=>x.balance)],['Ganancia para ISR',...both(x=>x.gain)],['Años para dividir',...both(x=>x.n)],['Ganancia acumulada de '+[...new Set(a.map(x=>x.n))].join(' / ')+' años',...both(x=>x.acc)],['ISR provisional',...both(x=>x.isr)]]
  add('Anexo 2.'+(i+1)+' · '+p.name,['Concepto',...both(x=>x.label)],data)
- pair('Tarifa individual · '+p.name,[['Exención',(p.exempt?'Acreditada en captura':'No aplicada')+' · '+money(p.exempt)+' · gravado '+(100*p.portion).toFixed(6)+'%'],['Supuesto estatal',p.localReason],['Base local',rule.rate||custom?money(p.localIncome*p.localPortion)+' de ingreso gravado - '+money(p.localCosts)+' × '+(Math.round(p.localPortion*10000)/10000).toFixed(4)+', mínimo cero = '+money(p.localBase):'No aplica'],['Cedular',money(p.localBase)+' × '+d.base+'% × '+d.rate+'% × '+(100-discount)+'% = '+money(p.local)],['Pago local',money(p.paid)+(p.paid?' el '+p.paymentDate:'')+' · Actualizado o simulado '+money(p.updated)+' × '+p.deductRatio.toFixed(4)+' = '+money(p.deduction)+' deducible'],['Tarifa',money(p.fixed)+' + ('+money(p.baseTariff)+' - '+money(p.low)+') × '+p.pct+'% = '+money(p.tax)],['Precisión','Base de tarifa a centavos. Para fechas distintas se conserva el cociente sin redondeo intermedio.'],['ISR',p.mixed?'RLISR 200 · Cociente '+(p.effective).toFixed(10)+' × ganancia '+money(p.gain)+' = '+money(p.federal):'LISR 126 · Tarifa × '+a[0].n+' = '+money(p.federal)],['ISR neto al SAT',money(p.federal)+' menos art. 127 '+money(p.stateISR)+' = '+money(p.sat)],['Saldo de ISR',money(p.federal)+' menos entero confirmado de '+money(p.confirmed)+' = '+money(p.isrDue)],['Pago por separado','Art. 127 '+money(p.statePayment)+' + SAT '+money(p.satPayment)]])
+ pair('Tarifa individual · '+p.name,[['Exención',(p.exempt?'Acreditada en captura':'No aplicada')+' · '+money(p.exempt)+' · gravado '+(100*p.portion).toFixed(6)+'%'],['Supuesto estatal',p.localReason],['Base local',rule.rate||custom?money(p.localIncome*p.localPortion)+' de ingreso gravado - '+money(p.localCosts)+' × '+(Math.round(p.localPortion*10000)/10000).toFixed(4)+', mínimo cero = '+money(p.localBase):'No aplica'],['Cedular',money(p.localBase)+' × '+d.base+'% × '+d.rate+'% × '+(100-discount)+'% = '+money(p.local)],['Pago local',money(p.paid)+(p.paid?' el '+p.paymentDate:'')+' · Actualizado o simulado '+money(p.updated)+' × '+p.deductRatio.toFixed(4)+' = '+money(p.deduction)+' deducible'],['Tarifa',money(p.fixed)+' + ('+money(p.baseTariff)+' - '+money(p.low)+') × '+p.pct+'% = '+money(p.tax)],['Precisión','Base de tarifa a centavos. Para fechas distintas se conserva el cociente sin redondeo intermedio.'],['ISR',p.mixed?'RLISR 200 · Cociente '+(p.effective).toFixed(10)+' × ganancia '+money(p.gain)+' = '+money(p.federal):'LISR 126 · Tarifa × '+a[0].n+' = '+money(p.federal)],['Tope del art. 127','Menor entre el 5% de la ganancia ('+money(p.five)+') y el ISR provisional ('+money(p.federal)+') = '+money(p.stateISR)],['ISR neto al SAT',money(p.federal)+' menos art. 127 '+money(p.stateISR)+' = '+money(p.sat)],['Saldo de ISR',money(p.federal)+' menos entero confirmado de '+money(p.confirmed)+' = '+money(p.isrDue)],['Pago por separado','Art. 127 '+money(p.statePayment)+' + SAT '+money(p.satPayment)]])
  })
  add('Anexo 3 · Tarifa aplicada',['Inferior','Superior','Cuota fija','Excedente %'],d.tariff.map(a=>a.map(v=>v===null?'En adelante':+v)))
  const audits=r.audit.filter(a=>a.set)
@@ -83,7 +83,7 @@ export async function excel(d,r){
  }
  const formula=(col,f)=>{a.getCell(col).value={formula:f,result:values[col-1]}}
  if(b===blocks[0]){
- if(i===r.rows.length){for(let j=2;j<=6;j++){let k='ABCDEF'[j-1];formula(j,'SUM('+k+'3:'+k+(n-1)+')')}}else {formula(4,'ROUND(B'+n+'-C'+n+',2)');formula(6,'ROUND(B'+n+'+E'+n+',2)')}
+ if(i===r.rows.length){for(let j=2;j<=6;j++){let k='ABCDEF'[j-1];formula(j,'SUM('+k+'3:'+k+(n-1)+')')}}else {formula(4,'MAX(0,ROUND(B'+n+'-C'+n+',2))');formula(6,'ROUND(B'+n+'+E'+n+',2)')}
  }
  if(name==='Memoria'&&b.title.startsWith('Anexo 2.')){
  for(let j=2;j<=values.length;j++){
@@ -140,7 +140,7 @@ function addFederalSheet(book,r){
  formula(13,'IF(F'+n+'>0,K'+n+'/F'+n+',0)')
  formula(14,'ROUND(IF(L'+n+'="Sí",M'+n+'*(B'+n+'+D'+n+'),K'+n+'*C'+n+'),2)')
  formula(15,'MIN(N'+n+',ROUND((B'+n+'+D'+n+')*5%,2))')
- formula(16,'ROUND(N'+n+'-O'+n+',2)')
+ formula(16,'MAX(0,ROUND(N'+n+'-O'+n+',2))')
  for(const [j,offset] of [[17,10],[19,11]])formula(j,'ROUND(SUM('+address('B',offset)+':'+address(c?'C':'B',offset)+'),2)')
  formula(20,'ROUND('+ (p.confirmed?'P':'N')+n+'+Q'+n+'-R'+n+',2)')
  const sum=book.getWorksheet('Resumen').getRow(i+3)

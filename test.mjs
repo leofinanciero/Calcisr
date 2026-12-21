@@ -184,3 +184,25 @@ assert.equal(r.totals.balance,55591.46)
 assert.equal(r.totals.balance,r.totals.sat)
 assert.equal(r.totals.due,0)
 console.log('Conciliación del artículo 127 correcta')
+
+for (const state of ['Morelos','Jalisco','Guanajuato']){
+ const low={...regional(state),total:2630000,t:1000000,c:1630000}
+ let z=calculate(low)
+ assert.deepEqual(z.errors,[])
+ assert.equal(z.totals.federal,1918.22)
+ assert.equal(z.totals.stateISR,1918.22)
+ assert.equal(z.totals.sat,0)
+ assert.equal(z.totals.balance,round(1918.22+z.totals.local))
+ low.audit['6ISR art. 127']=4995.38
+ assert.match(calculate(low).audit[6].hint,/sin limitarlo/)
+ low.people.forEach((p,i)=>p.receipt=z.rows[i].stateISR)
+ z=calculate(low)
+ assert.equal(z.totals.balance,z.totals.local)
+}
+const unequal=regional('Morelos')
+unequal.people.forEach((p,i)=>p.t=p.c=i?99:1)
+const split=calculate(unequal)
+assert.ok(split.rows[0].five>split.rows[0].federal&&split.rows[0].sat===0)
+assert.ok(split.rows[1].sat>0)
+assert.equal(split.totals.sat,split.rows[1].sat)
+console.log('Tope por titular y saldo cero correctos')

@@ -171,17 +171,20 @@ export function calculate(d){
   const tax=baseTariff>0?+fixed+pos(baseTariff-low)*pct/100:0
   const effective=tax/(acc||1)
   const provisional=mixed?parts.reduce((s,a)=>s+a.acc*effective*a.n,0):tax*parts[0].n
-  const federal=round(provisional),stateISR=Math.min(federal,round(gain*.05)),sat=round(federal-stateISR)
+  const federal=round(pos(provisional)),five=round(pos(gain)*.05)
+  const stateISR=Math.min(federal,five),sat=round(pos(federal-stateISR))
+  if(five>federal)warn.push(p.name+' · Tope del art. 127. El 5% de la ganancia ('+money(five)+') supera el provisional. Corresponden '+money(stateISR)+' al estado por ISR y $0.00 al SAT.')
   // El cedular nunca acredita el ISR. Sólo se descuenta el entero federal confirmado.
   const confirmed=stateISR>0 && p.receipt===stateISR ? stateISR : 0
   const isrDue=round(federal-confirmed), balance=round(isrDue+local-paid)
   parts.forEach((a,i)=>a.isr=i?round(federal-parts[0].isr):round(a.acc*effective*a.n))
-  return {name:p.name,mixed,crossed,baseTariff,floor,paid,paymentDate,updated,deduction,deductRatio,due:round(local-paid),satPayment:pesos(sat),statePayment:pesos(stateISR),localBase,localIncome,localCosts,localReason,localPortion,gross,parts,income,exempt,portion,before,local,gain,acc,low:+low,fixed:+fixed,pct:+pct,tax,effective,federal,stateISR,sat,confirmed,isrDue,balance,total:round(federal+local)}
+  return {name:p.name,mixed,crossed,baseTariff,floor,paid,paymentDate,updated,deduction,deductRatio,due:round(local-paid),satPayment:pesos(sat),statePayment:pesos(stateISR),localBase,localIncome,localCosts,localReason,localPortion,gross,parts,income,exempt,portion,before,local,gain,acc,low:+low,fixed:+fixed,pct:+pct,tax,effective,five,federal,stateISR,sat,confirmed,isrDue,balance,total:round(federal+local)}
  })
  const totals=Object.fromEntries(['income','exempt','floor','paid','deduction','due','satPayment','statePayment','localBase','gross','before','local','gain','acc','federal','stateISR','sat','confirmed','isrDue','balance','total'].map(k=>[k,round(sum(rows,k))]))
  const audit=[['Costos actualizados',round(costs[0]+costs[1]+improvements[1]+totals.floor),'Compara INPC y depreciación.'],['Gastos deducibles',round(fees[0]+fees[1]+personal.reduce((s,a)=>s+a[0]+a[1],0)),'Revisa fechas y actualización.'],['Ganancia gravable',totals.gain,'Verifica exención y deducción local.'],['ISR provisional',totals.federal,'Revisa tarifa y años por rubro.'],['Cedular',totals.local,'Verifica tasa y base local.'],['Cedular deducido',totals.deduction,'Revisa pago comprobado, proporción gravada y duplicidad.'],['ISR art. 127',totals.stateISR,'Verifica el tope por titular.'],['ISR al SAT',totals.sat,'Descuenta el art. 127 una sola vez.'],...log.filter(l=>l.active).map(l=>['Factor '+l.label,l.factor,'Posible error de INPC o redondeo.',true]),...log.filter(l=>['Construcción','Mejora'].includes(l.label)).map(l=>['Depreciación % '+l.label,l.dep,l.y?'Posible omisión de depreciación.':'Primer año incompleto, corresponde 0%.',true]),...rows.flatMap(p=>p.parts.map(a=>[p.name+' / '+a.label+' · cedular',a.local,'Comprueba el prorrateo por rubro.']))].map(([label,v,hint,scalar],i)=>{
   const key=i+label,x=d.audit[key],set=required(x),delta=set?+(x-v).toFixed(scalar?6:2):null,pct=set&&v?delta/v*100:null
-  if(i===3&&set&&totals.stateISR&&Math.abs(delta-totals.stateISR)<.01)hint='El presupuesto parece sumar otra vez el art. 127 al provisional.'
+  if(i===6&&set&&delta>0&&Math.abs(+x-sum(rows,'five'))<.01)hint='Se usó el 5% sin limitarlo al provisional de cada titular.'
+  else if(i===3&&set&&totals.stateISR&&Math.abs(delta-totals.stateISR)<.01)hint='El presupuesto parece sumar otra vez el art. 127 al provisional.'
   else if(i===3&&set&&totals.stateISR&&Math.abs(+x-totals.sat)<.01)hint='Este importe coincide con el ISR neto al SAT. Compáralo en la fila ISR al SAT.'
   else if(i===2&&totals.deduction&&Math.abs(delta+totals.deduction)<.02||i===4&&totals.local&&Math.abs(delta-totals.local)<.02||i>=8&&!scalar&&set&&+x===totals.local&&delta)hint='Posible duplicidad del cedular.'
   return {key,label,v,x,set,delta,pct,scalar,hint:!set?'Sin comparar':!delta?'Coincide':hint,status:!set?'Pendiente':!delta?'Verde':pct!==null&&Math.abs(pct)<=1?'Ámbar':'Rojo'}
