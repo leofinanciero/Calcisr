@@ -1,4 +1,4 @@
-import {example,calculate,years,equal,states,month} from './fiscal.js'
+import {totalNeto,example,calculate,years,equal,states,month} from './fiscal.js'
 import assert from 'node:assert/strict'
 assert.equal(states.length,32)
 assert.equal(month('2026-01-01'),'2025-12')
@@ -8,13 +8,13 @@ for(let i=0;i<1000;i++){
  assert.deepEqual(r.errors,[])
  for(const p of r.rows){
  assert.ok(Math.abs(p.parts.reduce((n,x)=>n+x.local,0)-p.local)<.001)
- assert.ok(Math.abs(p.federal+p.local-p.total)<.001)
+ assert.ok(Math.abs((p.local>0?p.sat+p.local:p.federal)-p.total)<.001)
  assert.ok(p.parts.every(a=>a.n<=20&&a.n>=1))
  assert.ok(p.federal>=0&&p.gain>=0)
  }
 }
 let d=example()
-assert.equal(calculate(d).totals.total,289242.18)
+assert.equal(calculate(d).totals.total,175746.8)
 d.cd='2025-10-16'
 assert.equal(calculate(d).log[1].dep,0)
 d.cd='2025-10-15'
@@ -46,6 +46,7 @@ for(const state of states){
  const d=regional(state),r=calculate(d)
  assert.equal(r.totals.balance,round(r.totals.federal+r.totals.local),state)
  if(d.rate===3){
+  assert.equal(r.totals.total,130348.64,state)
   assert.equal(r.totals.balance,243844.02,state)
   assert.equal(r.totals.sat,62251.42)
   assert.equal(r.totals.stateISR,113495.38)
@@ -192,6 +193,7 @@ for (const state of ['Morelos','Jalisco','Guanajuato']){
  assert.equal(z.totals.federal,1918.22)
  assert.equal(z.totals.stateISR,1918.22)
  assert.equal(z.totals.sat,0)
+ assert.equal(z.totals.total,z.totals.local||z.totals.federal)
  assert.equal(z.totals.balance,round(1918.22+z.totals.local))
  low.audit['6ISR art. 127']=4995.38
  assert.match(calculate(low).audit[6].hint,/sin limitarlo/)
@@ -206,3 +208,12 @@ assert.ok(split.rows[0].five>split.rows[0].federal&&split.rows[0].sat===0)
 assert.ok(split.rows[1].sat>0)
 assert.equal(split.totals.sat,split.rows[1].sat)
 console.log('Tope por titular y saldo cero correctos')
+
+const captura=[[1081.42,0,2816.22],[1049.62,0,2733.39],[1049.62,0,2733.39],[182981.09,139956.41,43024.68]]
+const netos=captura.map(v=>totalNeto(...v))
+assert.deepEqual(netos,[2816.22,2733.39,2733.39,182981.09])
+assert.equal(round(netos.reduce((a,b)=>a+b)),191264.09)
+assert.equal(totalNeto(1081.42,0,0),1081.42)
+assert.equal(mixedRows[0].total,mixedRows[0].federal)
+assert.equal(mixedRows[1].total,round(mixedRows[1].sat+mixedRows[1].local))
+console.log('Resumen de cuatro titulares correcto')

@@ -37,6 +37,9 @@ export function month(d,prev=true){if(!d)return '';let [y,m]=d.split('-').map(Nu
 export function years(a,b){return pos(+b.slice(0,4)-a.slice(0,4)-(b.slice(5)<a.slice(5)))}
 export const pesos=v=>Math.floor((Math.round(v*100)+49)/100)
 export const four=(v,truncate=false)=>(truncate?Math.floor(v*10000+1e-9):Math.round(v*10000+1e-9))/10000
+// El resumen excluye el ISR destinado al estado sólo cuando el titular causa cedular.
+// El saldo de pagos se concilia aparte con los comprobantes de ambos conceptos.
+export const totalNeto=(federal,sat,local)=>round(local>0?sat+local:federal)
 export function calculate(d){
  const region=context(d)
  const errors=[],warn=[],mix=d.kind!==0,home=d.kind===3,ps=d.people,price=+d.total,diff=round(+d.t+ +d.c-price),required=x=>x!==''&&isFinite(x)&&x>=0
@@ -178,7 +181,7 @@ export function calculate(d){
   const confirmed=stateISR>0 && p.receipt===stateISR ? stateISR : 0
   const isrDue=round(federal-confirmed), balance=round(isrDue+local-paid)
   parts.forEach((a,i)=>a.isr=i?round(federal-parts[0].isr):round(a.acc*effective*a.n))
-  return {name:p.name,mixed,crossed,baseTariff,floor,paid,paymentDate,updated,deduction,deductRatio,due:round(local-paid),satPayment:pesos(sat),statePayment:pesos(stateISR),localBase,localIncome,localCosts,localReason,localPortion,gross,parts,income,exempt,portion,before,local,gain,acc,low:+low,fixed:+fixed,pct:+pct,tax,effective,five,federal,stateISR,sat,confirmed,isrDue,balance,total:round(federal+local)}
+  return {name:p.name,mixed,crossed,baseTariff,floor,paid,paymentDate,updated,deduction,deductRatio,due:round(local-paid),satPayment:pesos(sat),statePayment:pesos(stateISR),localBase,localIncome,localCosts,localReason,localPortion,gross,parts,income,exempt,portion,before,local,gain,acc,low:+low,fixed:+fixed,pct:+pct,tax,effective,five,federal,stateISR,sat,confirmed,isrDue,balance,total:totalNeto(federal,sat,local)}
  })
  const totals=Object.fromEntries(['income','exempt','floor','paid','deduction','due','satPayment','statePayment','localBase','gross','before','local','gain','acc','federal','stateISR','sat','confirmed','isrDue','balance','total'].map(k=>[k,round(sum(rows,k))]))
  const audit=[['Costos actualizados',round(costs[0]+costs[1]+improvements[1]+totals.floor),'Compara INPC y depreciación.'],['Gastos deducibles',round(fees[0]+fees[1]+personal.reduce((s,a)=>s+a[0]+a[1],0)),'Revisa fechas y actualización.'],['Ganancia gravable',totals.gain,'Verifica exención y deducción local.'],['ISR provisional',totals.federal,'Revisa tarifa y años por rubro.'],['Cedular',totals.local,'Verifica tasa y base local.'],['Cedular deducido',totals.deduction,'Revisa pago comprobado, proporción gravada y duplicidad.'],['ISR art. 127',totals.stateISR,'Verifica el tope por titular.'],['ISR al SAT',totals.sat,'Descuenta el art. 127 una sola vez.'],...log.filter(l=>l.active).map(l=>['Factor '+l.label,l.factor,'Posible error de INPC o redondeo.',true]),...log.filter(l=>['Construcción','Mejora'].includes(l.label)).map(l=>['Depreciación % '+l.label,l.dep,l.y?'Posible omisión de depreciación.':'Primer año incompleto, corresponde 0%.',true]),...rows.flatMap(p=>p.parts.map(a=>[p.name+' / '+a.label+' · cedular',a.local,'Comprueba el prorrateo por rubro.']))].map(([label,v,hint,scalar],i)=>{

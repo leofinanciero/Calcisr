@@ -3,12 +3,18 @@ import {jsPDF} from 'jspdf'
 import {autoTable} from 'jspdf-autotable'
 import ExcelJS from 'exceljs'
 import {footer,money,kinds,modes,sources,round} from './fiscal.js'
-export const summary=['Participante','ISR art. 126','ISR al estado · 127','Neto SAT','Cedular local','Total causado']
+export const summary=['Participante','ISR art. 126','ISR al estado · 127','Neto SAT','Cedular local','Total neto']
 export const line=p=>[p.name||'Total',p.federal,p.stateISR,p.sat,p.local,p.total]
-export const balanceNote=t=>'El ISR al estado y el neto al SAT suman el provisional. '+(t.confirmed?'El saldo descuenta '+money(t.confirmed)+' de ISR confirmado en Copropietarios.':'El saldo incluye ambos destinos del ISR.')+(t.local?' El cedular se calcula por separado.':'')
+export const balanceNote=t=>{
+ const extra=round(t.federal+t.local-t.total)
+ return (t.local?'Por titular con cedular, el total neto suma el neto SAT y el cedular local. Sin cedular se conserva el ISR provisional.':'El total neto incluye el ISR provisional completo.')+
+ (extra>0?' El saldo incluye además '+money(extra)+' de ISR del art. 127 antes de descontar pagos.':'')+
+ (t.confirmed?' Se descuentan '+money(t.confirmed)+' de ISR confirmado.':extra?' Si ya lo pagaste, confírmalo en Copropietarios.':'')+
+ (t.paid?' Se descuentan '+money(t.paid)+' de cedular ya pagado.':'')
+}
 export function narrative(d,r){
  const t=r.totals
- return ['Para '+r.rows.length+' titular(es), la venta de '+money(t.income)+' en '+d.state+' deja una ganancia gravable de '+money(t.gain)+'. El ISR provisional y el cedular causado suman '+money(t.total)+' ('+(100*t.total/d.total).toFixed(2)+'% del precio). Ingreso exento de '+money(t.exempt)+'.',
+ return ['Para '+r.rows.length+' titular(es), la venta de '+money(t.income)+' en '+d.state+' deja una ganancia gravable de '+money(t.gain)+'. El total neto del resumen es de '+money(t.total)+' ('+(100*t.total/d.total).toFixed(2)+'% del precio). Ingreso exento de '+money(t.exempt)+'.',
  'ISR provisional '+money(t.federal)+' menos art. 127 '+money(t.stateISR)+' = neto SAT '+money(t.sat)+'. '+balanceNote(t),
  modes[d.mode]+'. Pago local registrado de '+money(t.paid)+', deducción para ISR de '+money(t.deduction)+' y saldo conjunto de '+money(t.balance)+' antes del ajuste de pago. No se acredita el cedular contra el ISR.',
 
@@ -83,7 +89,7 @@ export async function excel(d,r){
  }
  const formula=(col,f)=>{a.getCell(col).value={formula:f,result:values[col-1]}}
  if(b===blocks[0]){
- if(i===r.rows.length){for(let j=2;j<=6;j++){let k='ABCDEF'[j-1];formula(j,'SUM('+k+'3:'+k+(n-1)+')')}}else {formula(4,'MAX(0,ROUND(B'+n+'-C'+n+',2))');formula(6,'ROUND(B'+n+'+E'+n+',2)')}
+ if(i===r.rows.length){for(let j=2;j<=6;j++){let k='ABCDEF'[j-1];formula(j,'SUM('+k+'3:'+k+(n-1)+')')}}else {formula(4,'MAX(0,ROUND(B'+n+'-C'+n+',2))');formula(6,'ROUND(IF(E'+n+'>0,D'+n+'+E'+n+',B'+n+'),2)')}
  }
  if(name==='Memoria'&&b.title.startsWith('Anexo 2.')){
  for(let j=2;j<=values.length;j++){
