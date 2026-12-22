@@ -40,6 +40,12 @@ export const four=(v,truncate=false)=>(truncate?Math.floor(v*10000+1e-9):Math.ro
 // El resumen excluye el ISR destinado al estado sólo cuando el titular causa cedular.
 // El saldo de pagos se concilia aparte con los comprobantes de ambos conceptos.
 export const totalNeto=(federal,sat,local)=>round(local>0?sat+local:federal)
+export function conciliar(federal,sat,local,paid,confirmed){
+ const total=totalNeto(federal,sat,local)
+ const isrDue=round(total-local-(local>0?0:confirmed))
+ const due=round(local-paid)
+ return {total,isrDue,due,balance:round(isrDue+due),outside:local>0?round(federal-sat-confirmed):0}
+}
 export function calculate(d){
  const region=context(d)
  const errors=[],warn=[],mix=d.kind!==0,home=d.kind===3,ps=d.people,price=+d.total,diff=round(+d.t+ +d.c-price),required=x=>x!==''&&isFinite(x)&&x>=0
@@ -179,11 +185,10 @@ export function calculate(d){
   if(five>federal)warn.push(p.name+' · Tope del art. 127. El 5% de la ganancia ('+money(five)+') supera el provisional. Corresponden '+money(stateISR)+' al estado por ISR y $0.00 al SAT.')
   // El cedular nunca acredita el ISR. Sólo se descuenta el entero federal confirmado.
   const confirmed=stateISR>0 && p.receipt===stateISR ? stateISR : 0
-  const isrDue=round(federal-confirmed), balance=round(isrDue+local-paid)
   parts.forEach((a,i)=>a.isr=i?round(federal-parts[0].isr):round(a.acc*effective*a.n))
-  return {name:p.name,mixed,crossed,baseTariff,floor,paid,paymentDate,updated,deduction,deductRatio,due:round(local-paid),satPayment:pesos(sat),statePayment:pesos(stateISR),localBase,localIncome,localCosts,localReason,localPortion,gross,parts,income,exempt,portion,before,local,gain,acc,low:+low,fixed:+fixed,pct:+pct,tax,effective,five,federal,stateISR,sat,confirmed,isrDue,balance,total:totalNeto(federal,sat,local)}
+  return {name:p.name,mixed,crossed,baseTariff,floor,paid,paymentDate,updated,deduction,deductRatio,satPayment:pesos(sat),statePayment:pesos(stateISR),localBase,localIncome,localCosts,localReason,localPortion,gross,parts,income,exempt,portion,before,local,gain,acc,low:+low,fixed:+fixed,pct:+pct,tax,effective,five,federal,stateISR,sat,confirmed,...conciliar(federal,sat,local,paid,confirmed)}
  })
- const totals=Object.fromEntries(['income','exempt','floor','paid','deduction','due','satPayment','statePayment','localBase','gross','before','local','gain','acc','federal','stateISR','sat','confirmed','isrDue','balance','total'].map(k=>[k,round(sum(rows,k))]))
+ const totals=Object.fromEntries(['income','exempt','floor','paid','deduction','due','satPayment','statePayment','localBase','gross','before','local','gain','acc','federal','stateISR','sat','confirmed','outside','isrDue','balance','total'].map(k=>[k,round(sum(rows,k))]))
  const audit=[['Costos actualizados',round(costs[0]+costs[1]+improvements[1]+totals.floor),'Compara INPC y depreciación.'],['Gastos deducibles',round(fees[0]+fees[1]+personal.reduce((s,a)=>s+a[0]+a[1],0)),'Revisa fechas y actualización.'],['Ganancia gravable',totals.gain,'Verifica exención y deducción local.'],['ISR provisional',totals.federal,'Revisa tarifa y años por rubro.'],['Cedular',totals.local,'Verifica tasa y base local.'],['Cedular deducido',totals.deduction,'Revisa pago comprobado, proporción gravada y duplicidad.'],['ISR art. 127',totals.stateISR,'Verifica el tope por titular.'],['ISR al SAT',totals.sat,'Descuenta el art. 127 una sola vez.'],...log.filter(l=>l.active).map(l=>['Factor '+l.label,l.factor,'Posible error de INPC o redondeo.',true]),...log.filter(l=>['Construcción','Mejora'].includes(l.label)).map(l=>['Depreciación % '+l.label,l.dep,l.y?'Posible omisión de depreciación.':'Primer año incompleto, corresponde 0%.',true]),...rows.flatMap(p=>p.parts.map(a=>[p.name+' / '+a.label+' · cedular',a.local,'Comprueba el prorrateo por rubro.']))].map(([label,v,hint,scalar],i)=>{
   const key=i+label,x=d.audit[key],set=required(x),delta=set?+(x-v).toFixed(scalar?6:2):null,pct=set&&v?delta/v*100:null
   if(i===6&&set&&delta>0&&Math.abs(+x-sum(rows,'five'))<.01)hint='Se usó el 5% sin limitarlo al provisional de cada titular.'

@@ -1,4 +1,4 @@
-import {totalNeto,example,calculate,years,equal,states,month} from './fiscal.js'
+import {conciliar,totalNeto,example,calculate,years,equal,states,month} from './fiscal.js'
 import assert from 'node:assert/strict'
 assert.equal(states.length,32)
 assert.equal(month('2026-01-01'),'2025-12')
@@ -10,6 +10,8 @@ for(let i=0;i<1000;i++){
  assert.ok(Math.abs(p.parts.reduce((n,x)=>n+x.local,0)-p.local)<.001)
  assert.ok(Math.abs((p.local>0?p.sat+p.local:p.federal)-p.total)<.001)
  assert.ok(p.parts.every(a=>a.n<=20&&a.n>=1))
+ assert.equal(p.balance,p.total)
+ assert.equal(round(p.balance+p.outside),round(p.federal+p.local))
  assert.ok(p.federal>=0&&p.gain>=0)
  }
 }
@@ -44,21 +46,21 @@ const rates={Chihuahua:5,Guanajuato:5,Morelos:3,'Quintana Roo':5,'San Luis Potos
 const regional=state=>({...example(),...localConfig(state),appraisal:4800000})
 for(const state of states){
  const d=regional(state),r=calculate(d)
- assert.equal(r.totals.balance,round(r.totals.federal+r.totals.local),state)
+ assert.equal(r.totals.balance,r.totals.total,state)
  if(d.rate===3){
   assert.equal(r.totals.total,130348.64,state)
-  assert.equal(r.totals.balance,243844.02,state)
+  assert.equal(r.totals.balance,130348.64,state)
   assert.equal(r.totals.sat,62251.42)
   assert.equal(r.totals.stateISR,113495.38)
   d.people[0].receipt=r.rows[0].stateISR
-  assert.equal(calculate(d).totals.balance,187096.33)
+  assert.equal(calculate(d).totals.balance,130348.64)
   d.people[1].receipt=r.rows[1].stateISR
   assert.equal(calculate(d).totals.balance,130348.64)
   d.people.forEach(p=>{p.receipt=0;p.paid=34048.61;p.paymentDate=d.sale})
   d.mode=1
   const paidCase=calculate(d)
   assert.deepEqual(paidCase.errors,[])
-  assert.equal(paidCase.totals.balance,paidCase.totals.federal)
+  assert.equal(paidCase.totals.balance,paidCase.totals.sat)
   assert.ok(paidCase.totals.deduction>0)
   d.mode=0
  }
@@ -82,7 +84,7 @@ d.people[0].senior=true
 let mixedRows=calculate(d).rows
 assert.ok(mixedRows[0].stateISR>0 && mixedRows[1].local>0)
 assert.equal(mixedRows[0].balance,mixedRows[0].federal)
-assert.equal(mixedRows[1].balance,round(mixedRows[1].federal+mixedRows[1].local))
+assert.equal(mixedRows[1].balance,round(mixedRows[1].sat+mixedRows[1].local))
 d=regional('Chihuahua')
 for(const [v,expected] of [[1000000,50],[1000000.01,40],[1750000,40],[1750000.01,30],[2450000,30],[2450000.01,20],[4250000,20],[4250000.01,0]]){
  d.total=v;d.t=v;d.c=0;d.kind=0;d.tc=100000;d.paid2026=true
@@ -170,15 +172,15 @@ assert.ok(r.log.at(-1).factor>1)
 console.log('ISR, tarifa, avalúos, pagos, deducciones, exención y Anexo 9 correctos')
 d=example()
 r=calculate(d)
-assert.equal(r.totals.balance,289242.18)
+assert.equal(r.totals.balance,175746.8)
 assert.equal(r.totals.sat,62251.42)
 assert.equal(r.totals.local,113495.38)
 assert.equal(r.totals.stateISR,113495.38)
-for(const p of r.rows)assert.equal(p.balance,round(p.federal+p.due))
+for(const p of r.rows)assert.equal(p.balance,round(p.sat+p.due))
 d=example();d.mode=1
 for(const p of d.people)Object.assign(p,{paid:56747.69,paymentDate:d.sale})
 r=calculate(d)
-assert.equal(r.totals.balance,r.totals.federal)
+assert.equal(r.totals.balance,r.totals.sat)
 d.people.forEach((p,i)=>p.receipt=r.rows[i].stateISR)
 r=calculate(d)
 assert.equal(r.totals.balance,55591.46)
@@ -194,7 +196,7 @@ for (const state of ['Morelos','Jalisco','Guanajuato']){
  assert.equal(z.totals.stateISR,1918.22)
  assert.equal(z.totals.sat,0)
  assert.equal(z.totals.total,z.totals.local||z.totals.federal)
- assert.equal(z.totals.balance,round(1918.22+z.totals.local))
+ assert.equal(z.totals.balance,z.totals.total)
  low.audit['6ISR art. 127']=4995.38
  assert.match(calculate(low).audit[6].hint,/sin limitarlo/)
  low.people.forEach((p,i)=>p.receipt=z.rows[i].stateISR)
@@ -217,3 +219,13 @@ assert.equal(totalNeto(1081.42,0,0),1081.42)
 assert.equal(mixedRows[0].total,mixedRows[0].federal)
 assert.equal(mixedRows[1].total,round(mixedRows[1].sat+mixedRows[1].local))
 console.log('Resumen de cuatro titulares correcto')
+
+for(const confirmation of [0,25653.84]){
+ const a=conciliar(83084.28,57430.44,25653.84,0,confirmation)
+ assert.equal(a.isrDue,57430.44)
+ assert.equal(a.balance,83084.28)
+ assert.equal(a.balance*2,166168.56)
+ assert.equal(conciliar(83084.28,57430.44,25653.84,10000,confirmation).balance,73084.28)
+ assert.equal(conciliar(83084.28,57430.44,0,0,confirmation).balance,round(83084.28-confirmation))
+}
+console.log('Conciliación de la segunda captura correcta')
